@@ -1,0 +1,266 @@
+# =============================================================================
+# E-COMMERCE PLATFORM GITIGNORE
+# =============================================================================
+
+# =============================================================================
+# GO BACKEND
+# =============================================================================
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+
+# Go build artifacts
+backend/bin/
+backend/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go test files
+*.test
+*.out
+coverage.html
+coverage.out
+
+# Air live reload
+.air.toml
+
+# =============================================================================
+# NODE.JS / REACT FRONTEND
+# =============================================================================
+# Dependencies
+frontend/node_modules/
+frontend/.pnp
+frontend/.pnp.js
+
+# Production builds
+frontend/dist/
+frontend/build/
+
+# Runtime data
+frontend/pids
+frontend/*.pid
+frontend/*.seed
+frontend/*.pid.lock
+
+# Coverage directory used by tools like istanbul
+frontend/coverage/
+frontend/.nyc_output
+
+# Grunt intermediate storage
+frontend/.grunt
+
+# Bower dependency directory
+frontend/bower_components
+
+# node-waf configuration
+frontend/.lock-wscript
+
+# Compiled binary addons
+frontend/build/Release
+
+# Dependency directories
+frontend/node_modules/
+frontend/jspm_packages/
+
+# Optional npm cache directory
+frontend/.npm
+
+# Optional eslint cache
+frontend/.eslintcache
+
+# Optional REPL history
+frontend/.node_repl_history
+
+# Output of 'npm pack'
+frontend/*.tgz
+
+# Yarn Integrity file
+frontend/.yarn-integrity
+
+# dotenv environment variables file
+frontend/.env
+frontend.env.local
+frontend.env.development.local
+frontend.env.test.local
+frontend.env.production.local
+
+# parcel-bundler cache
+frontend/.cache
+frontend.parcel-cache
+
+# next.js build output
+frontend/.next
+
+# nuxt.js build output
+frontend/.nuxt
+
+# vuepress build output
+frontend/.vuepress/dist
+
+# Serverless directories
+frontend/.serverless
+
+# FuseBox cache
+frontend.fusebox/
+
+# DynamoDB Local files
+frontend.dynamodb/
+
+# TernJS port file
+frontend.tern-port
+
+# Stores VSCode versions used for testing VSCode extensions
+frontend.vscode-test
+
+# =============================================================================
+# ENVIRONMENT & CONFIGURATION
+# =============================================================================
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Configuration files with secrets
+config.local.*
+*.local.*
+
+# =============================================================================
+# DATABASE
+# =============================================================================
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Database dumps
+*.sql
+*.dump
+
+# Backup files
+backups/
+*.backup
+
+# =============================================================================
+# DOCKER
+# =============================================================================
+# Docker volumes
+docker-volumes/
+volumes/
+
+# Docker compose override files
+docker-compose.override.yml
+docker-compose.override.yaml
+
+# =============================================================================
+# LOGS
+# =============================================================================
+# Log files
+*.log
+logs/
+log/
+
+# Log directories
+backend/logs/
+frontend/logs/
+
+# =============================================================================
+# TEMPORARY FILES
+# =============================================================================
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# =============================================================================
+# BUILD & DISTRIBUTION
+# =============================================================================
+# Build directories
+build/
+dist/
+target/
+
+# Package files
+*.tar.gz
+*.zip
+*.rar
+
+# =============================================================================
+# TESTING
+# =============================================================================
+# Test coverage
+coverage/
+.nyc_output/
+*.lcov
+
+# Test results
+test-results/
+junit.xml
+
+# =============================================================================
+# MONITORING & LOGGING
+# =============================================================================
+# Prometheus data
+prometheus-data/
+grafana-data/
+
+# Elasticsearch data
+elasticsearch-data/
+
+# Jaeger data
+jaeger-data/
+
+# =============================================================================
+# SECURITY
+# =============================================================================
+# Private keys
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Certificates
+*.crt
+*.cer
+
+# SSH keys
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+
+# =============================================================================
+# CUSTOM
+# =============================================================================
+# Add any project-specific files here
