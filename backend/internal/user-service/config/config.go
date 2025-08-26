@@ -1,220 +1,165 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"strconv"
 	"time"
-
-	"github.com/spf13/viper"
 )
 
-// Config holds all configuration for the service
+// Config represents the service configuration
 type Config struct {
-	Environment string `mapstructure:"ENVIRONMENT"`
-	Port        string `mapstructure:"PORT"`
-	LogLevel    string `mapstructure:"LOG_LEVEL"`
-	CORSOrigin  string `mapstructure:"CORS_ORIGIN"`
+	// Server configuration
+	Server ServerConfig `mapstructure:"server"`
 
-	// JWT Configuration
-	JWTSecret     string        `mapstructure:"JWT_SECRET"`
-	JWTExpiration time.Duration `mapstructure:"JWT_EXPIRATION"`
+	// Database configuration
+	Database DatabaseConfig `mapstructure:"database"`
 
-	// Database Configuration
-	Database DatabaseConfig `mapstructure:"DATABASE"`
+	// Redis configuration
+	Redis RedisConfig `mapstructure:"redis"`
 
-	// Redis Configuration
-	Redis RedisConfig `mapstructure:"REDIS"`
+	// JWT configuration
+	JWT JWTConfig `mapstructure:"jwt"`
 
-	// Email Configuration
-	Email EmailConfig `mapstructure:"EMAIL"`
+	// Email configuration
+	Email EmailConfig `mapstructure:"email"`
 
-	// SMS Configuration
-	SMS SMSConfig `mapstructure:"SMS"`
+	// SMS configuration
+	SMS SMSConfig `mapstructure:"sms"`
 
-	// Service Discovery
-	Consul ConsulConfig `mapstructure:"CONSUL"`
+	// Consul configuration
+	Consul ConsulConfig `mapstructure:"consul"`
+
+	// Logging configuration
+	Logging LoggingConfig `mapstructure:"logging"`
 }
 
-// DatabaseConfig holds database configuration
+// ServerConfig represents server configuration
+type ServerConfig struct {
+	Port         string        `mapstructure:"port"`
+	Host         string        `mapstructure:"host"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
+	IdleTimeout  time.Duration `mapstructure:"idle_timeout"`
+}
+
+// DatabaseConfig represents database configuration
 type DatabaseConfig struct {
-	Host            string        `mapstructure:"HOST"`
-	Port            int           `mapstructure:"PORT"`
-	User            string        `mapstructure:"USER"`
-	Password        string        `mapstructure:"PASSWORD"`
-	Database        string        `mapstructure:"DATABASE"`
-	SSLMode         string        `mapstructure:"SSL_MODE"`
-	MaxOpenConns    int           `mapstructure:"MAX_OPEN_CONNS"`
-	MaxIdleConns    int           `mapstructure:"MAX_IDLE_CONNS"`
-	ConnMaxLifetime time.Duration `mapstructure:"CONN_MAX_LIFETIME"`
+	Host     string `mapstructure:"host"`
+	Port     string `mapstructure:"port"`
+	User     string `mapstructure:"user"`
+	Password string `mapstructure:"password"`
+	Name     string `mapstructure:"name"`
+	SSLMode  string `mapstructure:"ssl_mode"`
+	MaxConns int    `mapstructure:"max_conns"`
 }
 
-// RedisConfig holds Redis configuration
+// RedisConfig represents Redis configuration
 type RedisConfig struct {
-	Host     string `mapstructure:"HOST"`
-	Port     int    `mapstructure:"PORT"`
-	Password string `mapstructure:"PASSWORD"`
-	Database int    `mapstructure:"DATABASE"`
+	Host     string `mapstructure:"host"`
+	Port     string `mapstructure:"port"`
+	Password string `mapstructure:"password"`
+	DB       int    `mapstructure:"db"`
 }
 
-// EmailConfig holds email configuration
+// JWTConfig represents JWT configuration
+type JWTConfig struct {
+	Secret            string        `mapstructure:"secret"`
+	Expiration        time.Duration `mapstructure:"expiration"`
+	RefreshExpiration time.Duration `mapstructure:"refresh_expiration"`
+}
+
+// EmailConfig represents email configuration
 type EmailConfig struct {
-	Host     string `mapstructure:"HOST"`
-	Port     int    `mapstructure:"PORT"`
-	Username string `mapstructure:"USERNAME"`
-	Password string `mapstructure:"PASSWORD"`
-	From     string `mapstructure:"FROM"`
+	Provider  string `mapstructure:"provider"`
+	APIKey    string `mapstructure:"api_key"`
+	FromEmail string `mapstructure:"from_email"`
+	FromName  string `mapstructure:"from_name"`
+	SMTPHost  string `mapstructure:"smtp_host"`
+	SMTPPort  int    `mapstructure:"smtp_port"`
+	SMTPUser  string `mapstructure:"smtp_user"`
+	SMTPPass  string `mapstructure:"smtp_pass"`
 }
 
-// SMSConfig holds SMS configuration
+// SMSConfig represents SMS configuration
 type SMSConfig struct {
-	AccountSID string `mapstructure:"ACCOUNT_SID"`
-	AuthToken  string `mapstructure:"AUTH_TOKEN"`
-	From       string `mapstructure:"FROM"`
+	Provider   string `mapstructure:"provider"`
+	AccountSID string `mapstructure:"account_sid"`
+	AuthToken  string `mapstructure:"auth_token"`
+	FromNumber string `mapstructure:"from_number"`
 }
 
-// ConsulConfig holds Consul configuration
+// ConsulConfig represents Consul configuration
 type ConsulConfig struct {
-	Host string `mapstructure:"HOST"`
-	Port int    `mapstructure:"PORT"`
+	Host string `mapstructure:"host"`
+	Port string `mapstructure:"port"`
+}
+
+// LoggingConfig represents logging configuration
+type LoggingConfig struct {
+	Level  string `mapstructure:"level"`
+	Format string `mapstructure:"format"`
 }
 
 // Load loads configuration from environment variables
-func Load() (*Config, error) {
-	viper.SetConfigName(".env")
-	viper.SetConfigType("env")
-	viper.AddConfigPath(".")
-	viper.AddConfigPath("./configs")
-	viper.AddConfigPath("../configs")
-	viper.AddConfigPath("../../configs")
-
-	// Set defaults
-	setDefaults()
-
-	// Read environment variables
-	viper.AutomaticEnv()
-
-	// Try to read .env file (optional)
-	viper.ReadInConfig()
-
-	config := &Config{}
-
-	// Database config
-	config.Database = DatabaseConfig{
-		Host:            getEnv("DB_HOST", "localhost"),
-		Port:            getEnvAsInt("DB_PORT", 5432),
-		User:            getEnv("DB_USER", "postgres"),
-		Password:        getEnv("DB_PASSWORD", "password"),
-		Database:        getEnv("DB_NAME", "user_service"),
-		SSLMode:         getEnv("DB_SSL_MODE", "disable"),
-		MaxOpenConns:    getEnvAsInt("DB_MAX_OPEN_CONNS", 25),
-		MaxIdleConns:    getEnvAsInt("DB_MAX_IDLE_CONNS", 25),
-		ConnMaxLifetime: getEnvAsDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
+func Load() *Config {
+	config := &Config{
+		Server: ServerConfig{
+			Port:         getEnv("USER_SERVICE_PORT", "8081"),
+			Host:         getEnv("USER_SERVICE_HOST", "0.0.0.0"),
+			ReadTimeout:  getEnvAsDuration("USER_SERVICE_READ_TIMEOUT", 30*time.Second),
+			WriteTimeout: getEnvAsDuration("USER_SERVICE_WRITE_TIMEOUT", 30*time.Second),
+			IdleTimeout:  getEnvAsDuration("USER_SERVICE_IDLE_TIMEOUT", 60*time.Second),
+		},
+		Database: DatabaseConfig{
+			Host:     getEnv("DB_HOST", "localhost"),
+			Port:     getEnv("DB_PORT", "5432"),
+			User:     getEnv("DB_USER", "postgres"),
+			Password: getEnv("DB_PASSWORD", "postgres"),
+			Name:     getEnv("DB_NAME", "user_service"),
+			SSLMode:  getEnv("DB_SSL_MODE", "disable"),
+			MaxConns: getEnvAsInt("DB_MAX_CONNS", 10),
+		},
+		Redis: RedisConfig{
+			Host:     getEnv("REDIS_HOST", "localhost"),
+			Port:     getEnv("REDIS_PORT", "6379"),
+			Password: getEnv("REDIS_PASSWORD", ""),
+			DB:       getEnvAsInt("REDIS_DB", 0),
+		},
+		JWT: JWTConfig{
+			Secret:            getEnv("JWT_SECRET", "your-secret-key"),
+			Expiration:        getEnvAsDuration("JWT_EXPIRATION", 24*time.Hour),
+			RefreshExpiration: getEnvAsDuration("JWT_REFRESH_EXPIRATION", 7*24*time.Hour),
+		},
+		Email: EmailConfig{
+			Provider:  getEnv("EMAIL_PROVIDER", "sendgrid"),
+			APIKey:    getEnv("SENDGRID_API_KEY", ""),
+			FromEmail: getEnv("EMAIL_FROM", "noreply@ecommerce.com"),
+			FromName:  getEnv("EMAIL_FROM_NAME", "E-Commerce"),
+			SMTPHost:  getEnv("SMTP_HOST", ""),
+			SMTPPort:  getEnvAsInt("SMTP_PORT", 587),
+			SMTPUser:  getEnv("SMTP_USER", ""),
+			SMTPPass:  getEnv("SMTP_PASS", ""),
+		},
+		SMS: SMSConfig{
+			Provider:   getEnv("SMS_PROVIDER", "twilio"),
+			AccountSID: getEnv("TWILIO_ACCOUNT_SID", ""),
+			AuthToken:  getEnv("TWILIO_AUTH_TOKEN", ""),
+			FromNumber: getEnv("TWILIO_FROM_NUMBER", ""),
+		},
+		Consul: ConsulConfig{
+			Host: getEnv("CONSUL_HOST", "localhost"),
+			Port: getEnv("CONSUL_PORT", "8500"),
+		},
+		Logging: LoggingConfig{
+			Level:  getEnv("LOG_LEVEL", "info"),
+			Format: getEnv("LOG_FORMAT", "json"),
+		},
 	}
 
-	// Redis config
-	config.Redis = RedisConfig{
-		Host:     getEnv("REDIS_HOST", "localhost"),
-		Port:     getEnvAsInt("REDIS_PORT", 6379),
-		Password: getEnv("REDIS_PASSWORD", ""),
-		Database: getEnvAsInt("REDIS_DB", 0),
-	}
-
-	// Email config
-	config.Email = EmailConfig{
-		Host:     getEnv("EMAIL_HOST", "smtp.gmail.com"),
-		Port:     getEnvAsInt("EMAIL_PORT", 587),
-		Username: getEnv("EMAIL_USERNAME", ""),
-		Password: getEnv("EMAIL_PASSWORD", ""),
-		From:     getEnv("EMAIL_FROM", ""),
-	}
-
-	// SMS config
-	config.SMS = SMSConfig{
-		AccountSID: getEnv("TWILIO_ACCOUNT_SID", ""),
-		AuthToken:  getEnv("TWILIO_AUTH_TOKEN", ""),
-		From:       getEnv("TWILIO_FROM", ""),
-	}
-
-	// Consul config
-	config.Consul = ConsulConfig{
-		Host: getEnv("CONSUL_HOST", "localhost"),
-		Port: getEnvAsInt("CONSUL_PORT", 8500),
-	}
-
-	// Main config
-	config.Environment = getEnv("ENVIRONMENT", "development")
-	config.Port = getEnv("PORT", "3001")
-	config.LogLevel = getEnv("LOG_LEVEL", "info")
-	config.CORSOrigin = getEnv("CORS_ORIGIN", "http://localhost:3000")
-	config.JWTSecret = getEnv("JWT_SECRET", "your-secret-key-change-in-production")
-	config.JWTExpiration = getEnvAsDuration("JWT_EXPIRATION", 24*time.Hour)
-
-	// Validate configuration
-	if err := validateConfig(config); err != nil {
-		return nil, fmt.Errorf("configuration validation failed: %w", err)
-	}
-
-	return config, nil
+	return config
 }
 
-// setDefaults sets default values for configuration
-func setDefaults() {
-	viper.SetDefault("ENVIRONMENT", "development")
-	viper.SetDefault("PORT", "3001")
-	viper.SetDefault("LOG_LEVEL", "info")
-	viper.SetDefault("CORS_ORIGIN", "http://localhost:3000")
-	viper.SetDefault("JWT_SECRET", "your-secret-key-change-in-production")
-	viper.SetDefault("JWT_EXPIRATION", "24h")
-
-	// Database defaults
-	viper.SetDefault("DB_HOST", "localhost")
-	viper.SetDefault("DB_PORT", 5432)
-	viper.SetDefault("DB_USER", "postgres")
-	viper.SetDefault("DB_PASSWORD", "password")
-	viper.SetDefault("DB_NAME", "user_service")
-	viper.SetDefault("DB_SSL_MODE", "disable")
-	viper.SetDefault("DB_MAX_OPEN_CONNS", 25)
-	viper.SetDefault("DB_MAX_IDLE_CONNS", 25)
-	viper.SetDefault("DB_CONN_MAX_LIFETIME", "5m")
-
-	// Redis defaults
-	viper.SetDefault("REDIS_HOST", "localhost")
-	viper.SetDefault("REDIS_PORT", 6379)
-	viper.SetDefault("REDIS_PASSWORD", "")
-	viper.SetDefault("REDIS_DB", 0)
-
-	// Consul defaults
-	viper.SetDefault("CONSUL_HOST", "localhost")
-	viper.SetDefault("CONSUL_PORT", 8500)
-}
-
-// validateConfig validates the configuration
-func validateConfig(config *Config) error {
-	if config.JWTSecret == "" {
-		return fmt.Errorf("JWT_SECRET is required")
-	}
-
-	if config.Database.Host == "" {
-		return fmt.Errorf("database host is required")
-	}
-
-	if config.Database.Port == 0 {
-		return fmt.Errorf("database port is required")
-	}
-
-	if config.Database.User == "" {
-		return fmt.Errorf("database user is required")
-	}
-
-	if config.Database.Database == "" {
-		return fmt.Errorf("database name is required")
-	}
-
-	return nil
-}
-
-// Helper functions to get environment variables
+// Helper functions
 func getEnv(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -238,20 +183,4 @@ func getEnvAsDuration(key string, defaultValue time.Duration) time.Duration {
 		}
 	}
 	return defaultValue
-}
-
-// GetDSN returns the database connection string
-func (c *DatabaseConfig) GetDSN() string {
-	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		c.Host, c.Port, c.User, c.Password, c.Database, c.SSLMode)
-}
-
-// GetRedisAddr returns the Redis address
-func (c *RedisConfig) GetRedisAddr() string {
-	return fmt.Sprintf("%s:%d", c.Host, c.Port)
-}
-
-// GetConsulAddr returns the Consul address
-func (c *ConsulConfig) GetConsulAddr() string {
-	return fmt.Sprintf("%s:%d", c.Host, c.Port)
 }

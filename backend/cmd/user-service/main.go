@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -15,173 +16,134 @@ import (
 	"github.com/ecommerce/backend/internal/user-service/middleware"
 	"github.com/ecommerce/backend/internal/user-service/repository"
 	"github.com/ecommerce/backend/internal/user-service/services"
-	"github.com/ecommerce/backend/pkg/types"
-	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 	"github.com/sirupsen/logrus"
 )
 
 func main() {
-	// Load environment variables
-	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, using system environment variables")
-	}
-
-	// Initialize logger
-	logger := logrus.New()
-	logger.SetFormatter(&logrus.JSONFormatter{})
-	logger.SetOutput(os.Stdout)
-
 	// Load configuration
-	cfg, err := config.Load()
-	if err != nil {
-		logger.Fatalf("Failed to load configuration: %v", err)
-	}
+	cfg := config.Load()
 
-	// Set log level
-	level, err := logrus.ParseLevel(cfg.LogLevel)
-	if err != nil {
-		logger.Warnf("Invalid log level %s, using info: %v", cfg.LogLevel, err)
-		level = logrus.InfoLevel
-	}
-	logger.SetLevel(level)
+	// Setup logging
+	setupLogging(cfg)
 
-	// Initialize database
-	db, err := database.NewConnection(cfg.Database)
-	if err != nil {
-		logger.Fatalf("Failed to connect to database: %v", err)
+	// Connect to database
+	if err := database.Connect(cfg); err != nil {
+		log.Fatalf("Failed to connect to database: %v", err)
 	}
-	defer db.Close()
+	defer database.Close()
 
-	// Run database migrations
-	if err := database.RunMigrations(cfg.Database); err != nil {
-		logger.Fatalf("Failed to run database migrations: %v", err)
+	// Connect to Redis
+	if err := database.ConnectRedis(cfg); err != nil {
+		log.Fatalf("Failed to connect to Redis: %v", err)
 	}
-
-	// Initialize Redis client
-	redisClient, err := database.NewRedisClient(cfg.Redis)
-	if err != nil {
-		logger.Fatalf("Failed to connect to Redis: %v", err)
-	}
-	defer redisClient.Close()
+	defer database.CloseRedis()
 
 	// Initialize repositories
-	userRepo := repository.NewUserRepository(db)
-	profileRepo := repository.NewProfileRepository(db)
+	userRepo := repository.NewUserRepository()
 
 	// Initialize services
-	userService := services.NewUserService(userRepo, redisClient, cfg)
-	authService := services.NewAuthService(userRepo, redisClient, cfg)
-	profileService := services.NewProfileService(profileRepo, redisClient)
+	userService := services.NewUserService(userRepo, cfg)
 
 	// Initialize handlers
 	userHandler := handlers.NewUserHandler(userService)
-	authHandler := handlers.NewAuthHandler(authService)
-	profileHandler := handlers.NewProfileHandler(profileService)
 
-	// Initialize middleware
-	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret)
-	rateLimitMiddleware := middleware.NewRateLimitMiddleware(redisClient)
-	validationMiddleware := middleware.NewValidationMiddleware()
-	loggingMiddleware := middleware.NewLoggingMiddleware(logger)
+	// Setup Gin router
+	router := setupRouter(cfg, userHandler)
 
-	// Set Gin mode
-	if cfg.Environment == "production" {
-		gin.SetMode(gin.ReleaseMode)
+	// Create HTTP server
+	server := &http.Server{
+		Addr:         fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port),
+		Handler:      router,
+		ReadTimeout:  cfg.Server.ReadTimeout,
+		WriteTimeout: cfg.Server.WriteTimeout,
+		IdleTimeout:  cfg.Server.IdleTimeout,
 	}
 
-	// Create Gin router
-	router := gin.New()
+	// Start server in goroutine
+	go func() {
+		logrus.Infof("Starting user service on %s:%s", cfg.Server.Host, cfg.Server.Port)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logrus.Fatalf("Failed to start server: %v", err)
+		}
+	}()
 
-	// Middleware
+	// Wait for interrupt signal
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	logrus.Info("Shutting down server...")
+
+	// Graceful shutdown
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		logrus.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	logrus.Info("Server exited")
+}
+
+func setupLogging(cfg *config.Config) {
+	level, err := logrus.ParseLevel(cfg.Logging.Level)
+	if err != nil {
+		level = logrus.InfoLevel
+	}
+
+	logrus.SetLevel(level)
+
+	if cfg.Logging.Format == "json" {
+		logrus.SetFormatter(&logrus.JSONFormatter{})
+	} else {
+		logrus.SetFormatter(&logrus.TextFormatter{})
+	}
+}
+
+func setupRouter(cfg *config.Config, userHandler *handlers.UserHandler) *gin.Engine {
+	router := gin.Default()
+
+	// Add middleware
 	router.Use(gin.Recovery())
-	router.Use(loggingMiddleware.LogRequest())
-	router.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{cfg.CORSOrigin},
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour,
-	}))
+	router.Use(gin.Logger())
 
-	// Health check endpoint
+	// Health check
 	router.GET("/health", func(c *gin.Context) {
-		c.JSON(200, types.HealthCheck{
-			Service:   "user-service",
-			Status:    "healthy",
-			Timestamp: time.Now(),
-			Details: map[string]interface{}{
-				"database": "connected",
-				"redis":    "connected",
-				"version":  "1.0.0",
-			},
+		c.JSON(http.StatusOK, gin.H{
+			"status":    "healthy",
+			"service":   "user-service",
+			"timestamp": time.Now().UTC(),
 		})
 	})
 
 	// API routes
-	api := router.Group("/api/users")
+	api := router.Group("/api/v1")
 	{
-		// Public routes (no authentication required)
-		api.POST("/register", rateLimitMiddleware.RateLimit(5, time.Minute), validationMiddleware.ValidateUserRegistration(), authHandler.Register)
-		api.POST("/login", rateLimitMiddleware.RateLimit(5, time.Minute), validationMiddleware.ValidateUserLogin(), authHandler.Login)
-		api.POST("/forgot-password", rateLimitMiddleware.RateLimit(3, time.Hour), validationMiddleware.ValidateEmail(), authHandler.ForgotPassword)
-		api.POST("/reset-password", rateLimitMiddleware.RateLimit(3, time.Hour), validationMiddleware.ValidatePasswordReset(), authHandler.ResetPassword)
-		api.POST("/verify-email", rateLimitMiddleware.RateLimit(5, time.Hour), validationMiddleware.ValidateEmailVerification(), authHandler.VerifyEmail)
-
-		// Protected routes (authentication required)
-		protected := api.Group("")
-		protected.Use(authMiddleware.Authenticate())
+		// Public routes
+		auth := api.Group("/auth")
 		{
-			// Profile management
-			protected.GET("/profile", profileHandler.GetProfile)
-			protected.PUT("/profile", rateLimitMiddleware.RateLimit(10, time.Minute), validationMiddleware.ValidateProfileUpdate(), profileHandler.UpdateProfile)
-			protected.PUT("/password", rateLimitMiddleware.RateLimit(5, time.Hour), validationMiddleware.ValidatePasswordChange(), profileHandler.ChangePassword)
-			protected.DELETE("/account", rateLimitMiddleware.RateLimit(1, time.Hour), profileHandler.DeleteAccount)
+			auth.POST("/register", userHandler.Register)
+			auth.POST("/login", userHandler.Login)
+		}
 
-			// User management (admin only)
-			admin := protected.Group("")
-			admin.Use(authMiddleware.RequireRole([]string{"admin"}))
-			{
-				admin.GET("", userHandler.GetAllUsers)
-				admin.GET("/:id", userHandler.GetUserByID)
-				admin.PUT("/:id", rateLimitMiddleware.RateLimit(10, time.Minute), validationMiddleware.ValidateUserUpdate(), userHandler.UpdateUser)
-				admin.DELETE("/:id", rateLimitMiddleware.RateLimit(5, time.Hour), userHandler.DeleteUser)
-			}
+		// Protected routes
+		protected := api.Group("/users")
+		protected.Use(middleware.AuthMiddleware(cfg))
+		{
+			protected.GET("/:id", userHandler.GetUser)
+			protected.PUT("/:id", userHandler.UpdateUser)
+			protected.DELETE("/:id", userHandler.DeleteUser)
+		}
+
+		// Admin routes
+		admin := api.Group("/admin/users")
+		admin.Use(middleware.AuthMiddleware(cfg))
+		admin.Use(middleware.RoleMiddleware("admin"))
+		{
+			admin.GET("", userHandler.ListUsers)
 		}
 	}
 
-	// Start server
-	srv := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      router,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
-
-	// Start server in a goroutine
-	go func() {
-		logger.Infof("Starting User Service on port %s", cfg.Port)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Fatalf("Failed to start server: %v", err)
-		}
-	}()
-
-	// Wait for interrupt signal to gracefully shutdown the server
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
-	logger.Info("Shutting down User Service...")
-
-	// Create a deadline for server shutdown
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	// Attempt graceful shutdown
-	if err := srv.Shutdown(ctx); err != nil {
-		logger.Errorf("Server forced to shutdown: %v", err)
-	}
-
-	logger.Info("User Service exited")
+	return router
 }
